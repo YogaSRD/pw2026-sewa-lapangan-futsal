@@ -1,4 +1,3 @@
-js
 import Link from "next/link";
 
 // Dipakai di tabel admin untuk pindah halaman.
