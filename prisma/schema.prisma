@@ -1,0 +1,201 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------- Tabel bawaan Better Auth ----------
+
+model User {
+  id            String   @id
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  role          String   @default("user") // "user" atau "admin"
+  no_hp         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions Session[]
+  accounts Account[]
+
+  booking_dipesan    Booking[]    @relation("Pemesan")
+  booking_disetujui  Booking[]    @relation("Penyetuju")
+  pembayaran_dicatat Pembayaran[]
+  refund_diproses    Refund[]
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+// ---------- Model buatan tim ----------
+
+model Lapangan {
+  id            Int     @id @default(autoincrement())
+  nama          String
+  slug          String  @unique
+  deskripsi     String
+  harga_per_jam Int
+  foto_url      String?
+  aktif         Boolean @default(true)
+
+  fasilitas Fasilitas[] // many-to-many
+  booking   Booking[]
+}
+
+model Fasilitas {
+  id   Int    @id @default(autoincrement())
+  nama String @unique
+
+  lapangan Lapangan[] // many-to-many
+}
+
+enum AsalBooking {
+  ONLINE
+  DI_TEMPAT
+}
+
+enum JenisBayar {
+  PENUH
+  DP
+}
+
+enum StatusBooking {
+  MENUNGGU_PEMBAYARAN
+  MENUNGGU_KONFIRMASI
+  DISETUJUI
+  SELESAI
+  KEDALUWARSA
+  DIBATALKAN
+  DITOLAK
+  TIDAK_HADIR
+}
+
+enum StatusPembayaran {
+  BELUM_BAYAR
+  DP
+  LUNAS
+}
+
+model Booking {
+  id                Int              @id @default(autoincrement())
+  kode              String           @unique
+  asal              AsalBooking      @default(ONLINE)
+  user_id           String
+  lapangan_id       Int
+  mulai             DateTime
+  selesai           DateTime
+  total_harga       Int
+  jenis_bayar       JenisBayar
+  jumlah_dp         Int              @default(0)
+  status_booking    StatusBooking    @default(MENUNGGU_PEMBAYARAN)
+  status_pembayaran StatusPembayaran @default(BELUM_BAYAR)
+  batas_bayar       DateTime? // kosong untuk pesanan di tempat
+  batas_konfirmasi  DateTime?
+  waktu_checkin     DateTime?
+  alasan_penolakan  String?
+  disetujui_oleh    String?
+  dibuat            DateTime         @default(now())
+
+  pemesan    User         @relation("Pemesan", fields: [user_id], references: [id])
+  penyetuju  User?        @relation("Penyetuju", fields: [disetujui_oleh], references: [id])
+  lapangan   Lapangan     @relation(fields: [lapangan_id], references: [id])
+  pembayaran Pembayaran[]
+
+  @@index([lapangan_id, mulai])
+  @@index([user_id])
+}
+
+enum JenisPembayaran {
+  DP
+  PELUNASAN
+  PENUH
+}
+
+enum MetodePembayaran {
+  MIDTRANS
+  TUNAI
+}
+
+enum StatusTransaksi {
+  PENDING
+  BERHASIL
+  GAGAL
+}
+
+model Pembayaran {
+  id           Int              @id @default(autoincrement())
+  booking_id   Int
+  jenis        JenisPembayaran
+  metode       MetodePembayaran
+  order_id     String?          @unique // kosong untuk tunai
+  jumlah       Int
+  status       StatusTransaksi  @default(PENDING)
+  dicatat_oleh String?
+  dibayar_pada DateTime?
+
+  booking  Booking @relation(fields: [booking_id], references: [id])
+  pencatat User?   @relation(fields: [dicatat_oleh], references: [id])
+  refund   Refund?
+
+  @@index([booking_id])
+}
+
+model Refund {
+  id            Int       @id @default(autoincrement())
+  pembayaran_id Int       @unique // satu pembayaran paling banyak satu refund
+  jumlah        Int
+  alasan        String
+  diproses_oleh String?
+  direfund_pada DateTime? // kosong berarti uang belum dikirim
+  dibuat        DateTime  @default(now())
+
+  pembayaran Pembayaran @relation(fields: [pembayaran_id], references: [id])
+  pemroses   User?      @relation(fields: [diproses_oleh], references: [id])
+}
