@@ -22,7 +22,7 @@ Menyusul.
 
 ## ERD
 
-Menyusul.
+![ERD Sewa Lapangan Futsal](docs/erd.png)
 
 ## Tech stack & API publik
 
